@@ -1,8 +1,9 @@
 // Map encounter generator: a port of generate_encounter.py from the digitized
-// tile collection (~/workspace/bsf-tiles), so a seed means the same encounter
-// here as in the script. That is why the RNG below is CPython's Mersenne
+// tile collection (~/workspace/bsf-tiles), so a seed draws the same encounter
+// card here as in the script. That is why the RNG below is CPython's Mersenne
 // Twister with random.Random(seed) semantics (choice / random / shuffle),
-// not the app's mulberry32.
+// not the app's mulberry32. The tile layout has moved on from the script:
+// it follows the terrain rules in drawLayout().
 //
 // The real encounter cards are terse: a hostile-group title, numbered rows by
 // stage / discovery marker (the printed triangles; Blackstone Fortress always
@@ -233,17 +234,17 @@ export function buildEncounter(tiles, cards, options = {}) {
     compText = base.complication.replace(/^\d+:\s*/, '')
   }
 
+  // Everything above draws the card exactly as the script does. The layout
+  // below follows the board's terrain (src/data/mapterrain.js): pink edges
+  // are walls, a corridor is entered only by its exits, and every exit must
+  // meet open floor. The script still draws layouts the old way, so for the
+  // same seed the card matches the script but the tiles can differ.
   let chosen
   if (pickedTileIds && pickedTileIds.length) {
     const byId = new Map(tiles.map((t) => [t.id, t]))
     chosen = pickedTileIds.map((id) => byId.get(id)).filter(Boolean)
   } else {
-    const boards = tilePool.filter((t) => (t.shape_class || '').includes('chamber'))
-    const hexes = tilePool.filter((t) => !boards.includes(t))
-    chosen = []
-    if (boards.length) chosen.push(rng.choice(boards))
-    chosen.push(...rng.shuffle(hexes).slice(0, Math.max(0, nTiles - chosen.length)))
-    if (!chosen.length) chosen = rng.shuffle(tilePool).slice(0, Math.min(nTiles, tilePool.length))
+    chosen = drawLayout(tilePool, nTiles, rng)
   }
 
   return {
@@ -254,10 +255,81 @@ export function buildEncounter(tiles, cards, options = {}) {
     ownedOnly: owned,
     hostilesByStage: rows,
     complication: { name: compName, text: compText },
-    setup: 'Set up the combat map using the tiles shown. Place the explorers ' +
-      'on the hexes marked 1 and the hostiles on the hexes marked 2, ' +
-      'as evenly as possible. The explorers have the first activation ' +
-      'unless the complication says otherwise.',
+    setup: setupText(chosen),
+    warnings: layoutWarnings(chosen),
     tiles: chosen,
   }
+}
+
+const roleOf = (t) => t.role || 'floor'
+const isBoard = (t) => (t.shape_class || '').includes('chamber')
+const isOpen = (t) => isBoard(t) || roleOf(t) === 'floor' || roleOf(t) === 'walls'
+const ROLE_ORDER = { corridor: 1, floor: 2, walls: 2, obstruction: 3 }
+
+// A chamber board first. A corridor goes in only when there is a separate
+// open piece for each of its exits (the chamber takes one). Obstructions are
+// set dressing on the chamber, never something to walk through.
+export function drawLayout(tilePool, nTiles, rng) {
+  const boards = tilePool.filter(isBoard)
+  const rest = tilePool.filter((t) => !isBoard(t))
+  const floors = rng.shuffle(rest.filter((t) => roleOf(t) === 'floor' || roleOf(t) === 'walls'))
+  const corridors = rest.filter((t) => roleOf(t) === 'corridor')
+  const obstructions = rest.filter((t) => roleOf(t) === 'obstruction')
+
+  const chosen = []
+  if (boards.length) chosen.push(rng.choice(boards))
+  else if (floors.length) chosen.push(floors.shift())
+  let slots = Math.max(0, nTiles - chosen.length)
+
+  if (chosen.length && slots >= 2) {
+    const fits = corridors.filter((c) => (c.exits || 2) - 1 <= Math.min(slots - 1, floors.length))
+    if (fits.length && rng.random() < 0.6) {
+      const corridor = rng.choice(fits)
+      const need = (corridor.exits || 2) - 1
+      chosen.push(corridor, ...floors.splice(0, need))
+      slots -= 1 + need
+    }
+  }
+  if (obstructions.length && slots > 0) {
+    const n = Math.min(slots, obstructions.length, rng.choice([0, 1, 1, 2]))
+    chosen.push(...rng.shuffle(obstructions).slice(0, n))
+    slots -= n
+  }
+  chosen.push(...floors.splice(0, slots))
+
+  if (!chosen.length) return rng.shuffle(tilePool).slice(0, Math.min(nTiles, tilePool.length))
+  const [first, ...others] = chosen
+  return [first, ...others.sort((a, b) => ROLE_ORDER[roleOf(a)] - ROLE_ORDER[roleOf(b)])]
+}
+
+// Problems a hand-picked layout can have; a drawn one never has them.
+export function layoutWarnings(tiles) {
+  const open = tiles.filter(isOpen).length
+  const warnings = []
+  for (const t of tiles) {
+    if (roleOf(t) === 'corridor' && open < (t.exits || 2)) {
+      warnings.push(`${t.id} has ${t.exits || 2} exits but this layout has ${open} open ` +
+        `piece${open === 1 ? '' : 's'} for them to join. Add floor or a chamber board.`)
+    }
+  }
+  if (tiles.length && !tiles.some(isOpen)) {
+    warnings.push('Every piece here is an obstruction or corridor: there is no open floor to fight on.')
+  }
+  return warnings
+}
+
+function setupText(tiles) {
+  const parts = ['Set up the combat map using the tiles shown. Pink edges are walls: ' +
+    'nothing moves or draws line of sight across them. White edges give cover.']
+  if (tiles.some((t) => roleOf(t) === 'corridor')) {
+    parts.push('Join each corridor exit to an open floor edge of a different piece, ' +
+      'never to a pink edge or an obstruction.')
+  }
+  if (tiles.some((t) => roleOf(t) === 'obstruction')) {
+    parts.push('Set obstructions on the chamber floor, clear of any corridor exit.')
+  }
+  parts.push('Place the explorers on the hexes marked 1 and the hostiles on the hexes ' +
+    'marked 2, as evenly as possible. The explorers have the first activation ' +
+    'unless the complication says otherwise.')
+  return parts.join(' ')
 }

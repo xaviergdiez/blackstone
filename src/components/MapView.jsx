@@ -1,10 +1,18 @@
 import { useMemo, useState } from 'react'
-import { TILES, ENCOUNTER_CARDS, MAP_EXPANSIONS } from '../data/mapdata.js'
+import { TILES as RAW_TILES, ENCOUNTER_CARDS, MAP_EXPANSIONS } from '../data/mapdata.js'
+import { withTerrain, ROLE_LABEL } from '../data/mapterrain.js'
 import { buildEncounter } from '../engine/mapgen.js'
 import { Icon, Seg, Sheet, Stepper } from './ui.jsx'
 
 const img = (path) => `${import.meta.env.BASE_URL}${path}`
 const label = (slug) => MAP_EXPANSIONS[slug]?.label || slug
+const TILES = RAW_TILES.map(withTerrain)
+
+function RoleBadge({ tile }) {
+  if (tile.role === 'floor') return null
+  const text = tile.role === 'corridor' ? `${ROLE_LABEL.corridor} · ${tile.exits} exits` : ROLE_LABEL[tile.role]
+  return <span className={`badge map-role map-role-${tile.role}`}>{text}</span>
+}
 
 // Shareable state lives in the hash after the tab: #map:<seed>:<owned 0/1>:<marker>
 function fromHash() {
@@ -64,7 +72,8 @@ export function MapView() {
           <p>
             {TILES.length} tile faces and {ENCOUNTER_CARDS.length} reference encounter cards, digitized
             from the punchboard sheets. Generate a combat encounter in the style of the printed cards;
-            the same seed always draws the same encounter, here and in the script.
+            the same seed always draws the same encounter. Pink edges are walls: nothing moves
+            or sees across them.
           </p>
         </div>
       </div>
@@ -133,11 +142,12 @@ export function MapView() {
                 {enc.tiles.map((t, i) => (
                   <figure key={t.id} className={i === 0 ? 'map-tile map-tile-main' : 'map-tile'}>
                     <img src={img(t.image)} alt={t.description || t.id} loading="lazy" />
-                    <figcaption>{t.id} · {label(t.expansion)}</figcaption>
+                    <figcaption><span>{t.id} · {label(t.expansion)}</span><RoleBadge tile={t} /></figcaption>
                   </figure>
                 ))}
               </div>
               <p className="small muted" style={{ margin: 0 }}>{enc.setup}</p>
+              {enc.warnings.map((w) => <p key={w} className="small map-warning" role="status">{w}</p>)}
             </div>
             <EncounterCard enc={enc} />
           </div>
@@ -170,6 +180,7 @@ export function MapView() {
             </button>
             <figcaption>
               <span>{t.id}</span>
+              <RoleBadge tile={t} />
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDetail(t.id)}>View</button>
             </figcaption>
           </figure>
@@ -222,6 +233,13 @@ function EncounterCard({ enc }) {
   )
 }
 
+const ROLE_HELP = {
+  floor: 'Open floor: move and see across any edge that is not pink.',
+  walls: 'Open floor with pink wall segments: nothing crosses the pink, the rest is open.',
+  corridor: 'Walled along its sides: enter and leave only by its exits, and join each exit to open floor.',
+  obstruction: 'Pink all round: nothing can enter it or see through it.',
+}
+
 function TileSheet({ id, picked, onTogglePick, onFlip, onClose }) {
   const tile = TILES.find((t) => t.id === id)
   if (!tile) return null
@@ -232,6 +250,7 @@ function TileSheet({ id, picked, onTogglePick, onFlip, onClose }) {
       <p className="small muted" style={{ margin: 0 }}>
         {label(tile.expansion)} · {tile.shape_class}{tile.side ? ` · side ${tile.side}` : ''}
       </p>
+      <p style={{ margin: 0 }}><RoleBadge tile={tile} /> {ROLE_HELP[tile.role]}</p>
       <div className="row">
         <button type="button" className="btn" aria-pressed={picked.includes(tile.id)} onClick={() => onTogglePick(tile.id)}>
           {picked.includes(tile.id) ? 'Picked for layout' : 'Pick for layout'}

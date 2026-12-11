@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { TILES, ENCOUNTER_CARDS } from '../data/mapdata.js'
+import { TILES as RAW_TILES, ENCOUNTER_CARDS } from '../data/mapdata.js'
+import { TERRAIN, withTerrain } from '../data/mapterrain.js'
 import { pythonRandom, buildEncounter, capOwned, OWNED } from './mapgen.js'
+
+const TILES = RAW_TILES.map(withTerrain)
 
 let passed = 0
 const check = (name, fn) => { fn(); passed++ }
@@ -73,6 +76,42 @@ check('picked tiles replace the drawn layout', () => {
   const picked = [TILES[0].id, TILES[1].id]
   const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 7, pickedTileIds: picked })
   assert.deepEqual(e.tiles.map((t) => t.id), picked)
+})
+
+// --- terrain: pink edges are walls ----------------------------------------
+check('terrain entries name real tiles with a known role', () => {
+  const ids = new Set(RAW_TILES.map((t) => t.id))
+  for (const [id, t] of Object.entries(TERRAIN)) {
+    assert.ok(ids.has(id), id)
+    assert.ok(['obstruction', 'corridor', 'walls'].includes(t.role), id)
+    if (t.role === 'corridor') assert.ok(t.exits >= 2, `${id} exits`)
+  }
+})
+check('the S-bend corridor is a passage with two exits', () => {
+  const t = TILES.find((x) => x.id === 'core-game-35')
+  assert.equal(t.role, 'corridor')
+  assert.equal(t.exits, 2)
+})
+check('drawn layouts give every corridor exit open floor to join', () => {
+  let corridors = 0
+  for (const owned of [true, false]) {
+    for (let seed = 1; seed <= 300; seed++) {
+      const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed, owned })
+      assert.deepEqual(e.warnings, [], `seed ${seed}`)
+      assert.notEqual(e.tiles[0].role, 'obstruction', `seed ${seed}`)
+      assert.notEqual(e.tiles[0].role, 'corridor', `seed ${seed}`)
+      const open = e.tiles.filter((t) => /chamber/.test(t.shape_class) || t.role === 'floor' || t.role === 'walls').length
+      for (const t of e.tiles.filter((x) => x.role === 'corridor')) {
+        corridors++
+        assert.ok(open >= t.exits, `seed ${seed}: ${t.id} has ${t.exits} exits, ${open} open pieces`)
+      }
+    }
+  }
+  assert.ok(corridors > 0, 'corridors should still appear in some layouts')
+})
+check('a hand-picked corridor with nothing to join is flagged', () => {
+  const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 7, pickedTileIds: ['core-game-35'] })
+  assert.equal(e.warnings.length, 2)
 })
 
 console.log(`mapgen: ${passed} checks passed`)

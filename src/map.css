@@ -20,6 +20,14 @@
   font-family: var(--mono); font-size: 11px; color: var(--faint); padding-top: 4px;
 }
 .map-tile-main { grid-column: 1 / -1; }
+.map-tile figcaption { flex-wrap: wrap; }
+
+/* terrain role: pink edges are walls (see src/data/mapterrain.js) */
+.map-role { font-size: 9.5px; padding: 1px 6px; white-space: nowrap; }
+.map-role-obstruction { color: #e86aa6; }
+.map-role-corridor { color: var(--warp-lit); }
+.map-role-walls { color: var(--gold); }
+.map-warning { margin: 0; color: var(--gold); }
 @media (min-width: 900px) {
   .map-layout { grid-template-columns: repeat(3, 1fr); }
   .map-tile-main { grid-column: span 2; grid-row: span 2; }
