@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
 import { encounterReducer, initialEncounter } from './engine/encounter.js'
 import { initialState, save, DEFAULT_SETTINGS } from './store.js'
 import { EncounterView } from './components/EncounterView.jsx'
+import { MapView } from './components/MapView.jsx'
 import { CodexView } from './components/CodexView.jsx'
 import { TurnView } from './components/TurnView.jsx'
 import { RulesView } from './components/RulesView.jsx'
@@ -28,6 +29,7 @@ function appReducer(state, action) {
 
 const TABS = [
   { id: 'encounter', label: 'Encounter', icon: 'swords' },
+  { id: 'map', label: 'Map', icon: 'map' },
   { id: 'codex', label: 'Hostiles', icon: 'skull' },
   { id: 'turn', label: 'Turn', icon: 'hourglass' },
   { id: 'rules', label: 'Rules', icon: 'book' },
@@ -36,7 +38,7 @@ const TABS = [
 export default function App() {
   const [state, dispatch] = useReducer(appReducer, undefined, initialState)
   const [tab, setTab] = useState(() => {
-    const h = window.location.hash.replace('#', '')
+    const h = window.location.hash.replace('#', '').split(':')[0]
     return TABS.some((t) => t.id === h) ? h : 'encounter'
   })
   const [editing, setEditing] = useState(undefined) // undefined = closed, null = new card, id = transcribe
@@ -47,7 +49,9 @@ export default function App() {
 
   useEffect(() => { save(state) }, [state])
   useEffect(() => {
-    if (window.location.hash !== `#${tab}`) window.history.replaceState(null, '', `#${tab}`)
+    // Keep shareable Map seed links (#map:<seed>:<owned>:<marker>) intact.
+    const keepSeedLink = tab === 'map' && window.location.hash.startsWith('#map:')
+    if (!keepSeedLink && window.location.hash !== `#${tab}`) window.history.replaceState(null, '', `#${tab}`)
     window.scrollTo({ top: 0 })
   }, [tab])
 
@@ -87,6 +91,7 @@ export default function App() {
         {tab === 'encounter' && (
           <EncounterView state={state} dispatch={dispatch} settings={state.settings} custom={state.custom} onTranscribe={(id) => setEditing(id)} />
         )}
+        {tab === 'map' && <MapView />}
         {tab === 'codex' && (
           <CodexView custom={state.custom} onTranscribe={(id) => setEditing(id)} onDeleteCustom={(id) => { dispatch({ type: 'deleteCustom', id }); setToast('Transcription deleted') }} />
         )}

@@ -1,0 +1,76 @@
+/* Map feature: tile library, composed layout, generated encounter card.
+   Uses the tokens from styles.css; imported after it in main.jsx. */
+
+.map-controls { margin-bottom: 16px; }
+.map-seed input { width: 130px; font-family: var(--mono); }
+.map-stage { align-items: start; }
+
+.map-layout {
+  display: grid; gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.map-tile { margin: 0; min-width: 0; }
+.map-tile img {
+  width: 100%; height: auto; display: block;
+  border-radius: var(--r-sm); border: 1px solid var(--line);
+  background: var(--ink);
+}
+.map-tile figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-family: var(--mono); font-size: 11px; color: var(--faint); padding-top: 4px;
+}
+.map-tile-main { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .map-layout { grid-template-columns: repeat(3, 1fr); }
+  .map-tile-main { grid-column: span 2; grid-row: span 2; }
+}
+
+/* generated encounter card, in the parchment card language */
+.map-card .card-title { font-size: 22px; }
+.map-stage-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 8px; border-radius: 6px; font-size: 17px;
+}
+.map-stage-row.on { background: rgba(164, 107, 214, 0.16); outline: 1px solid rgba(90, 47, 134, 0.4); }
+.map-triangle {
+  flex: none; width: 34px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #7a2c7a; color: #fff;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  font-family: var(--display); font-weight: 600; font-size: 14px;
+  padding-top: 8px;
+}
+.map-ref-card { margin: 0; max-width: 220px; }
+.map-ref-card img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--parch-line); display: block; }
+.map-ref-card figcaption { font-family: var(--mono); font-size: 11px; color: var(--parch-dim); padding-top: 4px; }
+
+/* tile library */
+.map-library {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+@media (min-width: 900px) {
+  .map-library { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+}
+.map-tile-pick { all: unset; cursor: pointer; display: block; width: 100%; border-radius: var(--r-sm); }
+.map-tile-pick:focus-visible { outline: 2px solid var(--warp-lit); outline-offset: 2px; }
+.map-tile.picked img { outline: 3px solid var(--warp); outline-offset: -3px; }
+.map-detail-img { width: 100%; height: auto; border-radius: var(--r); border: 1px solid var(--line); display: block; }
+
+/* five tabs now: Encounter, Map, Hostiles, Turn, Rules */
+.tabbar { grid-template-columns: repeat(5, 1fr); }
+@media (min-width: 900px) { .tabbar { grid-template-columns: 1fr; } }
+
+/* print: layout + card only, card at true 63x89mm */
+@media print {
+  body { background: #fff; }
+  .topbar, .tabbar, .fab, .fab-pop, .page-head, .map-controls,
+  .map-library, .chips-scroll, .map-ref-card { display: none !important; }
+  .shell { padding: 0; }
+  .main { max-width: none; padding: 0; }
+  .map-stage { display: block; }
+  .map-stage .panel { border: 0; padding: 0 0 12mm; background: #fff; color: #000; }
+  .map-card { width: 63mm; height: 89mm; box-shadow: none; border: 1px solid #999; page-break-inside: avoid; }
+  .map-card .card-title { font-size: 15pt; }
+  .map-stage-row { font-size: 11pt; }
+}

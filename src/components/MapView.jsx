@@ -1,0 +1,245 @@
+import { useMemo, useState } from 'react'
+import { TILES, ENCOUNTER_CARDS, MAP_EXPANSIONS } from '../data/mapdata.js'
+import { buildEncounter } from '../engine/mapgen.js'
+import { Icon, Seg, Sheet, Stepper } from './ui.jsx'
+
+const img = (path) => `${import.meta.env.BASE_URL}${path}`
+const label = (slug) => MAP_EXPANSIONS[slug]?.label || slug
+
+// Shareable state lives in the hash after the tab: #map:<seed>:<owned 0/1>:<marker>
+function fromHash() {
+  const parts = window.location.hash.replace('#', '').split(':')
+  if (parts[0] !== 'map') return {}
+  const seed = parseInt(parts[1], 10)
+  return {
+    seed: Number.isFinite(seed) ? seed : undefined,
+    owned: parts[2] === '1' ? true : parts[2] === '0' ? false : undefined,
+    marker: [1, 2, 3, 4].includes(parseInt(parts[3], 10)) ? parseInt(parts[3], 10) : undefined,
+  }
+}
+
+export function MapView() {
+  const initial = useMemo(fromHash, [])
+  const [seed, setSeed] = useState(initial.seed ?? 7)
+  const [seedText, setSeedText] = useState(String(initial.seed ?? 7))
+  const [owned, setOwned] = useState(initial.owned ?? true)
+  const [marker, setMarker] = useState(initial.marker ?? 1)
+  const [nTiles, setNTiles] = useState(5)
+  const [expFilter, setExpFilter] = useState([]) // generation pools; empty = all
+  const [libExp, setLibExp] = useState('all')
+  const [picked, setPicked] = useState([])
+  const [usePicked, setUsePicked] = useState(false)
+  const [detail, setDetail] = useState(null)
+  const [copied, setCopied] = useState(false)
+
+  const enc = useMemo(
+    () => buildEncounter(TILES, ENCOUNTER_CARDS, {
+      seed, owned, marker, nTiles,
+      expansions: expFilter.length ? expFilter : null,
+      pickedTileIds: usePicked && picked.length ? picked : null,
+    }),
+    [seed, owned, marker, nTiles, expFilter, usePicked, picked],
+  )
+
+  const library = TILES.filter((t) => libExp === 'all' || t.expansion === libExp)
+  const expansionsPresent = Object.keys(MAP_EXPANSIONS).filter((slug) => TILES.some((t) => t.expansion === slug))
+  const togglePick = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  const toggleExp = (slug) => setExpFilter((f) => (f.includes(slug) ? f.filter((x) => x !== slug) : [...f, slug]))
+
+  const applySeed = (value) => {
+    const n = parseInt(value, 10)
+    if (Number.isFinite(n)) { setSeed(n); setSeedText(String(n)) }
+  }
+  const randomSeed = () => applySeed(String(Math.floor(Math.random() * 1000000)))
+  const share = async () => {
+    const url = `${window.location.origin}${window.location.pathname}#map:${seed}:${owned ? 1 : 0}:${marker}`
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* clipboard unavailable */ }
+  }
+
+  return (
+    <section aria-labelledby="map-title">
+      <div className="page-head">
+        <div>
+          <h1 className="h1" id="map-title">Map</h1>
+          <p>
+            {TILES.length} tile faces and {ENCOUNTER_CARDS.length} reference encounter cards, digitized
+            from the punchboard sheets. Generate a combat encounter in the style of the printed cards;
+            the same seed always draws the same encounter, here and in the script.
+          </p>
+        </div>
+      </div>
+
+      <div className="panel panel-pad stack map-controls">
+        <div className="row">
+          <label className="field map-seed">
+            <span>Seed</span>
+            <input
+              className="input" inputMode="numeric" value={seedText}
+              onChange={(e) => setSeedText(e.target.value)}
+              onBlur={(e) => applySeed(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && applySeed(e.target.value)}
+              aria-label="Encounter seed"
+            />
+          </label>
+          <button type="button" className="btn" onClick={randomSeed}><Icon name="play" /> Draw new</button>
+          <button type="button" className="btn btn-ghost" onClick={share}>{copied ? 'Link copied' : 'Copy seed link'}</button>
+        </div>
+        <div className="row">
+          <span className="eyebrow">Stage marker</span>
+          <Seg label="Stage marker" value={marker} onChange={setMarker}
+            options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))} />
+          <span className="eyebrow">Miniatures</span>
+          <Seg label="Miniatures" value={owned} onChange={setOwned}
+            options={[{ value: true, label: 'Owned only' }, { value: false, label: 'Everything' }]} />
+          <span className="eyebrow">Tiles</span>
+          <Stepper label="Tiles in layout" value={nTiles} onChange={setNTiles} min={1} max={9} />
+        </div>
+        <div className="row">
+          <span className="eyebrow">Draw from</span>
+          {expansionsPresent.map((slug) => (
+            <button key={slug} type="button" className="chip" aria-pressed={expFilter.includes(slug)} onClick={() => toggleExp(slug)}>
+              {label(slug)}
+            </button>
+          ))}
+          {expFilter.length > 0 && (
+            <button type="button" className="chip" onClick={() => setExpFilter([])}>All</button>
+          )}
+        </div>
+        {picked.length > 0 && (
+          <div className="row">
+            <span className="eyebrow">{picked.length} tile{picked.length === 1 ? '' : 's'} picked</span>
+            <Seg label="Layout source" value={usePicked} onChange={setUsePicked}
+              options={[{ value: false, label: 'Drawn layout' }, { value: true, label: 'Picked tiles' }]} />
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setPicked([]); setUsePicked(false) }}>Clear picks</button>
+          </div>
+        )}
+        {owned && (
+          <p className="small muted" style={{ margin: 0 }}>
+            Owned only caps hostiles to the core box and Traitor Command miniatures you have:
+            no Cultists of the Abyss, Ambull, Death Guard or Guardian Drones yet.
+          </p>
+        )}
+      </div>
+
+      {enc ? (
+        <div className="map-print">
+          <div className="grid-2 map-stage">
+            <div className="panel panel-pad stack">
+              <div className="row-between">
+                <h2 className="h2">Combat map</h2>
+                <span className="group-meta">seed {enc.seed}</span>
+              </div>
+              <div className="map-layout">
+                {enc.tiles.map((t, i) => (
+                  <figure key={t.id} className={i === 0 ? 'map-tile map-tile-main' : 'map-tile'}>
+                    <img src={img(t.image)} alt={t.description || t.id} loading="lazy" />
+                    <figcaption>{t.id} · {label(t.expansion)}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              <p className="small muted" style={{ margin: 0 }}>{enc.setup}</p>
+            </div>
+            <EncounterCard enc={enc} />
+          </div>
+        </div>
+      ) : (
+        <div className="empty"><span className="h2">No cards in that pool</span><p>Loosen the expansion filter or turn owned only off.</p></div>
+      )}
+
+      <div className="row" style={{ margin: '16px 0' }}>
+        <button type="button" className="btn" onClick={() => window.print()}>Print encounter</button>
+        <span className="small muted">Prints the layout and the card at 63 × 89 mm, the printed card size.</span>
+      </div>
+
+      <h2 className="h2" style={{ marginTop: 24 }}>Tile library</h2>
+      <p className="small muted">Tap a tile to pick it for a hand-composed layout; the corner button opens it full size with its other face.</p>
+      <div className="row chips-scroll" style={{ marginBottom: 16 }}>
+        <button type="button" className="chip" aria-pressed={libExp === 'all'} onClick={() => setLibExp('all')}>All</button>
+        {expansionsPresent.map((slug) => (
+          <button key={slug} type="button" className="chip" aria-pressed={libExp === slug} onClick={() => setLibExp(slug)}>
+            {label(slug)} ({TILES.filter((t) => t.expansion === slug).length})
+          </button>
+        ))}
+      </div>
+      <div className="map-library">
+        {library.map((t) => (
+          <figure key={t.id} className={`map-tile${picked.includes(t.id) ? ' picked' : ''}`}>
+            <button type="button" className="map-tile-pick" onClick={() => togglePick(t.id)}
+              aria-pressed={picked.includes(t.id)} aria-label={`Pick ${t.id} for the layout`}>
+              <img src={img(t.image)} alt={t.description || t.id} loading="lazy" />
+            </button>
+            <figcaption>
+              <span>{t.id}</span>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDetail(t.id)}>View</button>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+
+      {detail && (
+        <TileSheet id={detail} picked={picked} onTogglePick={togglePick}
+          onFlip={(id) => setDetail(id)} onClose={() => setDetail(null)} />
+      )}
+    </section>
+  )
+}
+
+function EncounterCard({ enc }) {
+  const based = ENCOUNTER_CARDS.find((c) => c.id === enc.basedOn.id)
+  return (
+    <article className="card map-card" aria-label={`Generated encounter: ${enc.title}`}>
+      <div className="card-head">
+        <div>
+          <div className="eyebrow" style={{ color: 'var(--warp-lit)' }}>Encounter · seed {enc.seed}</div>
+          <div className="card-title">{enc.title}</div>
+        </div>
+      </div>
+      <div className="card-body">
+        {['1', '2', '3', '4'].map((stage) => {
+          const groups = enc.hostilesByStage[stage]
+          if (!groups) return null
+          const hl = String(enc.markerHighlight) === stage
+          return (
+            <div key={stage} className={`map-stage-row${hl ? ' on' : ''}`}>
+              <span className="map-triangle" aria-label={`Stage ${stage}`}>{stage}</span>
+              <span>{groups.join('; ')}</span>
+            </div>
+          )
+        })}
+        <p className="rule-line"><b>{enc.complication.name}:</b> {enc.complication.text}</p>
+        <p className="note">
+          Based on {enc.basedOn.title} ({label(enc.basedOn.expansion)}).
+          {enc.ownedOnly ? ' Hostiles capped to owned miniatures.' : ''}
+        </p>
+        {based?.image && (
+          <figure className="map-ref-card">
+            <img src={img(based.image)} alt={`Reference card ${based.title}`} loading="lazy" />
+            <figcaption>Reference: {based.id}</figcaption>
+          </figure>
+        )}
+      </div>
+    </article>
+  )
+}
+
+function TileSheet({ id, picked, onTogglePick, onFlip, onClose }) {
+  const tile = TILES.find((t) => t.id === id)
+  if (!tile) return null
+  return (
+    <Sheet title={tile.id} onClose={onClose} wide>
+      <img className="map-detail-img" src={img(tile.image)} alt={tile.description || tile.id} />
+      <p style={{ margin: 0 }}>{tile.description}</p>
+      <p className="small muted" style={{ margin: 0 }}>
+        {label(tile.expansion)} · {tile.shape_class}{tile.side ? ` · side ${tile.side}` : ''}
+      </p>
+      <div className="row">
+        <button type="button" className="btn" aria-pressed={picked.includes(tile.id)} onClick={() => onTogglePick(tile.id)}>
+          {picked.includes(tile.id) ? 'Picked for layout' : 'Pick for layout'}
+        </button>
+        {tile.paired_with && (
+          <button type="button" className="btn btn-ghost" onClick={() => onFlip(tile.paired_with)}>Flip to other face</button>
+        )}
+      </div>
+    </Sheet>
+  )
+}
