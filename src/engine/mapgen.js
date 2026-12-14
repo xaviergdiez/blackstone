@@ -2,14 +2,18 @@
 // tile collection (~/workspace/bsf-tiles), so a seed draws the same encounter
 // card here as in the script. That is why the RNG below is CPython's Mersenne
 // Twister with random.Random(seed) semantics (choice / random / shuffle),
-// not the app's mulberry32. The tile layout has moved on from the script:
-// it follows the terrain rules in drawLayout().
+// not the app's mulberry32. The map has moved on from the script: pieces
+// that have hex geometry are joined into one battlefield by assembleMap()
+// (src/engine/mapassemble.js), in the manner of the printed combat cards;
+// drawLayout() below is the fallback for expansions not yet recut.
 //
 // The real encounter cards are terse: a hostile-group title, numbered rows by
 // stage / discovery marker (the printed triangles; Blackstone Fortress always
 // fields four explorers), and a short complication. This recombines those
 // structures from the transcribed reference cards and composes a layout from
 // the tile library.
+
+import { pieceCatalogue, assembleMap } from './mapassemble.js'
 
 const N = 624
 const M = 397
@@ -192,13 +196,15 @@ export function pool(items, expansions) {
   return picked.length ? picked : items
 }
 
-// tiles/cards: the mapdata records. options: { seed, expansions: [slugs],
-// marker: 1-4, owned: bool, nTiles, pickedTileIds: [ids] | null }
-// pickedTileIds, when given, replaces the drawn layout (manual compose);
-// the card generation still follows the seed.
+// tiles/cards: the mapdata records, with terrain (withTerrain). options:
+// { seed, expansions: [slugs], marker: 1-4, owned: bool, rooms: 2-6,
+//   nTiles, pickedTileIds: [ids] | null }
+// rooms sets the size of an assembled map; nTiles the size of a fallback
+// list. pickedTileIds, when given, builds the map from those tiles only
+// (manual compose); the card generation still follows the seed.
 export function buildEncounter(tiles, cards, options = {}) {
   const { seed = 1, expansions = null, marker = 1, owned = false,
-    nTiles = 5, pickedTileIds = null } = options
+    rooms = 5, nTiles = 5, pickedTileIds = null } = options
   const rng = pythonRandom(seed)
   const tilePool = pool(tiles, expansions)
   const cardPool = pool(cards, expansions)
@@ -239,10 +245,20 @@ export function buildEncounter(tiles, cards, options = {}) {
   // are walls, a corridor is entered only by its exits, and every exit must
   // meet open floor. The script still draws layouts the old way, so for the
   // same seed the card matches the script but the tiles can differ.
+  const byId = new Map(tiles.map((t) => [t.id, t]))
+  const picked = pickedTileIds && pickedTileIds.length
+    ? pickedTileIds.map((id) => byId.get(id)).filter(Boolean)
+    : null
+  const map = assembleFrom(picked || tilePool, rng, {
+    rooms, maxMarkers: Object.keys(rows).length, picked: !!picked,
+  })
   let chosen
-  if (pickedTileIds && pickedTileIds.length) {
-    const byId = new Map(tiles.map((t) => [t.id, t]))
-    chosen = pickedTileIds.map((id) => byId.get(id)).filter(Boolean)
+  if (map) {
+    // the faces the map uses, in placement order, for the piece list
+    const seen = new Set()
+    chosen = map.placements.map((p) => byId.get(p.tileId)).filter((t) => !seen.has(t.id) && seen.add(t.id))
+  } else if (picked) {
+    chosen = picked
   } else {
     chosen = drawLayout(tilePool, nTiles, rng)
   }
@@ -255,10 +271,44 @@ export function buildEncounter(tiles, cards, options = {}) {
     ownedOnly: owned,
     hostilesByStage: rows,
     complication: { name: compName, text: compText },
-    setup: setupText(chosen),
-    warnings: layoutWarnings(chosen),
+    setup: map ? mapSetupText(map) : setupText(chosen),
+    warnings: map ? [] : layoutWarnings(chosen),
     tiles: chosen,
+    map,
   }
+}
+
+// An assembled battlefield from the pieces that have hex geometry, or null
+// (no rooms among them, or a hand-picked set that can't be joined).
+function assembleFrom(tiles, rng, { rooms, maxMarkers, picked }) {
+  const pieces = pieceCatalogue(tiles)
+  const roomCount = pieces.filter((p) => p.kind === 'room').length
+  if (!roomCount) return null
+  if (!picked) return assembleMap(pieces, rng, { rooms, maxMarkers })
+  // hand-picked: every room, corridor and single hex that was picked
+  return assembleMap(pieces, rng, {
+    rooms: roomCount,
+    maxMarkers,
+    corridors: pieces.filter((p) => p.kind === 'corridor').length,
+    locations: pieces.filter((p) => p.kind === 'floor' || p.kind === 'obstruction').length,
+    maglev: pieces.some((p) => p.kind === 'maglev'),
+  })
+}
+
+function mapSetupText(map) {
+  const parts = ['Set up the pieces as shown. Pink sides are walls: nothing moves or draws ' +
+    'line of sight across them, and a corridor is entered only by its open ends. White sides give cover.']
+  if (map.start != null) {
+    parts.push('The explorers start anywhere in the maglev transport chamber (red outline).')
+  }
+  if (map.markers.length) {
+    parts.push('For each discovery marker, deploy the matching row of the encounter in or ' +
+      'adjacent to that hex: row 1 at marker 1, and so on.')
+  }
+  if (map.portals.length) {
+    parts.push('Portals (pale crystals) sit just off the board: reinforcements arrive adjacent to one.')
+  }
+  return parts.join(' ')
 }
 
 const roleOf = (t) => t.role || 'floor'

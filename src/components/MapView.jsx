@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { TILES as RAW_TILES, ENCOUNTER_CARDS, MAP_EXPANSIONS } from '../data/mapdata.js'
 import { withTerrain, ROLE_LABEL } from '../data/mapterrain.js'
 import { buildEncounter } from '../engine/mapgen.js'
+import { MapBoard } from './MapBoard.jsx'
 import { Icon, Seg, Sheet, Stepper } from './ui.jsx'
 
 const img = (path) => `${import.meta.env.BASE_URL}${path}`
@@ -32,7 +33,8 @@ export function MapView() {
   const [seedText, setSeedText] = useState(String(initial.seed ?? 7))
   const [owned, setOwned] = useState(initial.owned ?? true)
   const [marker, setMarker] = useState(initial.marker ?? 1)
-  const [nTiles, setNTiles] = useState(5)
+  const [rooms, setRooms] = useState(5)
+  const [labels, setLabels] = useState(false)
   const [expFilter, setExpFilter] = useState([]) // generation pools; empty = all
   const [libExp, setLibExp] = useState('all')
   const [picked, setPicked] = useState([])
@@ -40,14 +42,16 @@ export function MapView() {
   const [detail, setDetail] = useState(null)
   const [copied, setCopied] = useState(false)
 
-  const enc = useMemo(
+  // the marker only highlights, so changing it doesn't redraw the map
+  const drawn = useMemo(
     () => buildEncounter(TILES, ENCOUNTER_CARDS, {
-      seed, owned, marker, nTiles,
+      seed, owned, rooms,
       expansions: expFilter.length ? expFilter : null,
       pickedTileIds: usePicked && picked.length ? picked : null,
     }),
-    [seed, owned, marker, nTiles, expFilter, usePicked, picked],
+    [seed, owned, rooms, expFilter, usePicked, picked],
   )
+  const enc = drawn && { ...drawn, markerHighlight: marker }
 
   const library = TILES.filter((t) => libExp === 'all' || t.expansion === libExp)
   const expansionsPresent = Object.keys(MAP_EXPANSIONS).filter((slug) => TILES.some((t) => t.expansion === slug))
@@ -71,9 +75,9 @@ export function MapView() {
           <h1 className="h1" id="map-title">Map</h1>
           <p>
             {TILES.length} tile faces and {ENCOUNTER_CARDS.length} reference encounter cards, digitized
-            from the punchboard sheets. Generate a combat encounter in the style of the printed cards;
-            the same seed always draws the same encounter. Pink edges are walls: nothing moves
-            or sees across them.
+            from the punchboard sheets. Generate a combat in the style of the printed combat cards:
+            rooms joined edge to edge or by maglev corridors, the explorers' maglev transport chamber
+            at one end, discovery markers and portals. The same seed always draws the same combat.
           </p>
         </div>
       </div>
@@ -100,8 +104,8 @@ export function MapView() {
           <span className="eyebrow">Miniatures</span>
           <Seg label="Miniatures" value={owned} onChange={setOwned}
             options={[{ value: true, label: 'Owned only' }, { value: false, label: 'Everything' }]} />
-          <span className="eyebrow">Tiles</span>
-          <Stepper label="Tiles in layout" value={nTiles} onChange={setNTiles} min={1} max={9} />
+          <span className="eyebrow">Rooms</span>
+          <Stepper label="Rooms in the map" value={rooms} onChange={setRooms} min={2} max={6} />
         </div>
         <div className="row">
           <span className="eyebrow">Draw from</span>
@@ -132,25 +136,55 @@ export function MapView() {
 
       {enc ? (
         <div className="map-print">
-          <div className="grid-2 map-stage">
-            <div className="panel panel-pad stack">
-              <div className="row-between">
-                <h2 className="h2">Combat map</h2>
-                <span className="group-meta">seed {enc.seed}</span>
+          {enc.map ? (
+            <>
+              <div className="panel panel-pad stack map-board-panel">
+                <div className="row-between">
+                  <h2 className="h2">Combat map</h2>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="chip" aria-pressed={labels} onClick={() => setLabels((v) => !v)}>
+                      Piece numbers
+                    </button>
+                    <span className="group-meta">seed {enc.seed}</span>
+                  </div>
+                </div>
+                <MapBoard map={enc.map} highlight={enc.markerHighlight} labels={labels}
+                  title={`Combat map for seed ${enc.seed}`} />
+                <MapKey map={enc.map} />
               </div>
-              <div className="map-layout">
-                {enc.tiles.map((t, i) => (
-                  <figure key={t.id} className={i === 0 ? 'map-tile map-tile-main' : 'map-tile'}>
-                    <img src={img(t.image)} alt={t.description || t.id} loading="lazy" />
-                    <figcaption><span>{t.id} · {label(t.expansion)}</span><RoleBadge tile={t} /></figcaption>
-                  </figure>
-                ))}
+              <div className="grid-2 map-stage">
+                <div className="panel panel-pad stack">
+                  <h2 className="h2">Setup</h2>
+                  <p className="small" style={{ margin: 0 }}>{enc.setup}</p>
+                  <PieceList map={enc.map} />
+                </div>
+                <EncounterCard enc={enc} />
               </div>
-              <p className="small muted" style={{ margin: 0 }}>{enc.setup}</p>
-              {enc.warnings.map((w) => <p key={w} className="small map-warning" role="status">{w}</p>)}
+            </>
+          ) : (
+            <div className="grid-2 map-stage">
+              <div className="panel panel-pad stack">
+                <div className="row-between">
+                  <h2 className="h2">Combat map</h2>
+                  <span className="group-meta">seed {enc.seed}</span>
+                </div>
+                <p className="small muted" style={{ margin: 0 }}>
+                  These tiles aren't recut onto the hex grid yet, so they can't be joined into one map. Lay them out by hand.
+                </p>
+                <div className="map-layout">
+                  {enc.tiles.map((t, i) => (
+                    <figure key={t.id} className={i === 0 ? 'map-tile map-tile-main' : 'map-tile'}>
+                      <img src={img(t.image)} alt={t.description || t.id} loading="lazy" />
+                      <figcaption><span>{t.id} · {label(t.expansion)}</span><RoleBadge tile={t} /></figcaption>
+                    </figure>
+                  ))}
+                </div>
+                <p className="small muted" style={{ margin: 0 }}>{enc.setup}</p>
+                {enc.warnings.map((w) => <p key={w} className="small map-warning" role="status">{w}</p>)}
+              </div>
+              <EncounterCard enc={enc} />
             </div>
-            <EncounterCard enc={enc} />
-          </div>
+          )}
         </div>
       ) : (
         <div className="empty"><span className="h2">No cards in that pool</span><p>Loosen the expansion filter or turn owned only off.</p></div>
@@ -192,6 +226,47 @@ export function MapView() {
           onFlip={(id) => setDetail(id)} onClose={() => setDetail(null)} />
       )}
     </section>
+  )
+}
+
+const KIND_LABEL = {
+  room: 'Rooms',
+  maglev: 'Maglev transport chamber',
+  corridor: 'Corridors',
+  strip: 'Floor strips',
+  floor: 'Location hexes',
+  obstruction: 'Obstructions',
+}
+const KIND_ORDER = ['maglev', 'room', 'corridor', 'strip', 'floor', 'obstruction']
+
+function MapKey({ map }) {
+  return (
+    <div className="map-key small">
+      {map.start != null && <span><i className="map-key-start" /> Explorers start here</span>}
+      {map.markers.length > 0 && <span><i className="map-key-marker" /> Discovery marker: hostile row</span>}
+      {map.portals.length > 0 && <span><i className="map-key-portal" /> Portal</span>}
+    </div>
+  )
+}
+
+// Which physical pieces to take out of the box, by kind
+function PieceList({ map }) {
+  const groups = KIND_ORDER.map((kind) => ({
+    kind, pieces: map.placements.filter((p) => p.kind === kind),
+  })).filter((g) => g.pieces.length)
+  return (
+    <div className="map-pieces">
+      {groups.map((g) => (
+        <div key={g.kind}>
+          <div className="eyebrow">{KIND_LABEL[g.kind]}</div>
+          <ul>
+            {g.pieces.map((p, i) => (
+              <li key={`${p.id}-${i}`}><b>{p.label}</b> {p.name}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }
 

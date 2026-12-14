@@ -2,7 +2,7 @@
  "source": "CORE_TOKEN-TILE_FINAL.pdf",
  "dpi": 300,
  "inset_px": 6,
- "note": "Hex cells are pointy-top: centre (cx, cy), width a, row spacing b (R = 2b/3). Pages count from 0.",
+ "note": "Hex cells are pointy-top: centre (cx, cy), width a, row spacing b (R = 2b/3). Pages count from 0. Faces that hold more than one punchboard piece list them in \"pieces\" (indices into hexes), read from the die cuts on the scans; the back face is the mirror of the front.",
  "tiles": {
   "core-game-01": {
    "page": 0,
@@ -71,7 +71,28 @@
     ]
    ],
    "image": "map/tiles/core-game-01-chamber-board-1-a.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    [
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14
+    ]
+   ]
   },
   "core-game-02": {
    "page": 1,
@@ -140,7 +161,28 @@
     ]
    ],
    "image": "map/tiles/core-game-02-chamber-board-1-b.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    [
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14
+    ]
+   ]
   },
   "core-game-03": {
    "page": 0,
@@ -441,7 +483,31 @@
     ]
    ],
    "image": "map/tiles/core-game-07-chamber-board-4-a.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     4,
+     5,
+     6,
+     8,
+     9,
+     12,
+     13,
+     14
+    ],
+    [
+     2,
+     3,
+     7
+    ],
+    [
+     10,
+     11,
+     15
+    ]
+   ]
   },
   "core-game-08": {
    "page": 3,
@@ -514,7 +580,31 @@
     ]
    ],
    "image": "map/tiles/core-game-08-chamber-board-4-b.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     2,
+     3,
+     5,
+     6,
+     7,
+     10,
+     11,
+     13,
+     14,
+     15
+    ],
+    [
+     0,
+     1,
+     4
+    ],
+    [
+     8,
+     9,
+     12
+    ]
+   ]
   },
   "core-game-09": {
    "page": 4,
@@ -571,7 +661,25 @@
     ]
    ],
    "image": "map/tiles/core-game-09-chamber-board-5-a.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    [
+     7,
+     8,
+     9,
+     10,
+     11
+    ]
+   ]
   },
   "core-game-10": {
    "page": 5,
@@ -628,7 +736,25 @@
     ]
    ],
    "image": "map/tiles/core-game-10-chamber-board-5-b.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    [
+     7,
+     8,
+     9,
+     10,
+     11
+    ]
+   ]
   },
   "core-game-11": {
    "page": 4,
@@ -673,7 +799,22 @@
     ]
    ],
    "image": "map/tiles/core-game-11-chamber-board-6-a.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    [
+     5,
+     6,
+     7,
+     8
+    ]
+   ]
   },
   "core-game-12": {
    "page": 5,
@@ -718,7 +859,22 @@
     ]
    ],
    "image": "map/tiles/core-game-12-chamber-board-6-b.webp",
-   "max_w": 1100
+   "max_w": 1100,
+   "pieces": [
+    [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    [
+     5,
+     6,
+     7,
+     8
+    ]
+   ]
   },
   "core-game-13": {
    "page": 0,

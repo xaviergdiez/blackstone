@@ -82,3 +82,34 @@
   .map-card .card-title { font-size: 15pt; }
   .map-stage-row { font-size: 11pt; }
 }
+
+/* assembled combat map (MapBoard.jsx), hex units: 1 = centre spacing */
+.map-board-panel { margin-bottom: 16px; }
+.map-board { display: block; width: 100%; height: auto; max-height: 78vh; }
+.map-edge { fill: none; stroke: #c8a85a; stroke-width: 0.025; stroke-linejoin: round; }
+.map-edge-start { stroke: #e0343c; stroke-width: 0.06; }
+.map-marker polygon { fill: #7a2c7a; stroke: #fff; stroke-width: 0.03; stroke-linejoin: round; }
+.map-marker text { font: 700 0.22px var(--display, sans-serif); fill: #fff; text-anchor: middle; }
+.map-marker.on polygon { fill: var(--warp); stroke: #fff; stroke-width: 0.05; }
+.map-portal polygon { fill: #c4eef6; stroke: #fff; stroke-width: 0.025; stroke-linejoin: round; }
+.map-portal .facet { fill: #8ed3e3; stroke: none; }
+.map-portal .cut { fill: none; stroke: #fff; stroke-width: 0.012; opacity: 0.8; }
+.map-piece-label {
+  font: 600 0.26px var(--mono, monospace); fill: #fff; text-anchor: middle;
+  paint-order: stroke; stroke: rgba(0, 0, 0, 0.8); stroke-width: 0.06;
+}
+.map-key { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--dim); }
+.map-key span { display: inline-flex; align-items: center; gap: 6px; }
+.map-key i { display: inline-block; width: 14px; height: 12px; }
+.map-key-start { border: 2px solid #e0343c; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); background: rgba(224, 52, 60, 0.25); }
+.map-key-marker { background: #7a2c7a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.map-key-portal { background: #c4eef6; clip-path: polygon(50% 0, 95% 28%, 85% 78%, 50% 100%, 12% 75%, 4% 30%); }
+.map-pieces { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.map-pieces ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
+.map-pieces li { padding: 2px 0; }
+.map-pieces b { font-family: var(--mono); font-weight: 600; margin-right: 6px; color: var(--gold); }
+@media print {
+  .map-board { max-height: none; }
+  .map-board-panel { border: 0; padding: 0; background: #fff; }
+  .map-board-panel .chip, .map-key { display: none; }
+}

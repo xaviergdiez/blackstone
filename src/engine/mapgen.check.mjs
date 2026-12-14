@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { TILES as RAW_TILES, ENCOUNTER_CARDS } from '../data/mapdata.js'
 import { TERRAIN, withTerrain } from '../data/mapterrain.js'
 import { pythonRandom, buildEncounter, capOwned, OWNED } from './mapgen.js'
+import { TILE_GEOMETRY } from '../data/mapgeom.js'
+import { SPLIT_PIECES } from '../data/mappieces.js'
+import { HEX_DIRS, cellKey, rotateCell, pieceCatalogue, outlinePath } from './mapassemble.js'
 
 const TILES = RAW_TILES.map(withTerrain)
 
@@ -46,11 +49,12 @@ check('same seed, same encounter', () => {
   const b = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 7, owned: true })
   assert.deepEqual(a, b)
 })
-check('layout leads with a chamber board', () => {
+check('a map is assembled from the recut core tiles', () => {
   for (let seed = 1; seed <= 25; seed++) {
     const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed })
-    assert.match(e.tiles[0].shape_class, /chamber/, `seed ${seed}`)
-    assert.equal(e.tiles.length, 5, `seed ${seed}`)
+    assert.ok(e.map, `seed ${seed}`)
+    assert.equal(e.map.placements.filter((p) => p.kind === 'room').length, 5, `seed ${seed}`)
+    assert.ok(e.tiles.every((t) => TILE_GEOMETRY[t.id]), `seed ${seed}`)
   }
 })
 check('owned mode never fields unowned or over-cap hostiles', () => {
@@ -73,9 +77,17 @@ check('capOwned rejects the gaps', () => {
   assert.equal(OWNED['traitor guardsman'], 14)
 })
 check('picked tiles replace the drawn layout', () => {
+  // tiles without hex geometry: listed as picked, for laying out by hand
   const picked = [TILES[0].id, TILES[1].id]
+  assert.ok(!TILE_GEOMETRY[picked[0]])
   const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 7, pickedTileIds: picked })
+  assert.equal(e.map, null)
   assert.deepEqual(e.tiles.map((t) => t.id), picked)
+  // recut tiles: joined into a map of exactly those faces
+  const core = ['core-game-01', 'core-game-05', 'core-game-16', 'core-game-19']
+  const m = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 7, pickedTileIds: core })
+  assert.ok(m.map)
+  assert.deepEqual([...new Set(m.map.placements.map((p) => p.tileId))].sort(), core)
 })
 
 // --- terrain: pink edges are walls ----------------------------------------
@@ -92,11 +104,14 @@ check('the S-bend corridor is a passage with two exits', () => {
   assert.equal(t.role, 'corridor')
   assert.equal(t.exits, 2)
 })
-check('drawn layouts give every corridor exit open floor to join', () => {
+check('fallback layouts give every corridor exit open floor to join', () => {
+  // expansions not yet recut onto the hex grid still draw a list of tiles
+  const expansions = [...new Set(TILES.filter((t) => !TILE_GEOMETRY[t.id]).map((t) => t.expansion))]
   let corridors = 0
   for (const owned of [true, false]) {
     for (let seed = 1; seed <= 300; seed++) {
-      const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed, owned })
+      const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed, owned, expansions })
+      assert.equal(e.map, null, `seed ${seed}`)
       assert.deepEqual(e.warnings, [], `seed ${seed}`)
       assert.notEqual(e.tiles[0].role, 'obstruction', `seed ${seed}`)
       assert.notEqual(e.tiles[0].role, 'corridor', `seed ${seed}`)
@@ -107,11 +122,114 @@ check('drawn layouts give every corridor exit open floor to join', () => {
       }
     }
   }
-  assert.ok(corridors > 0, 'corridors should still appear in some layouts')
+  // all the corridors are core pieces, which assemble; none are left over here
+  assert.equal(corridors, 0)
 })
 check('a hand-picked corridor with nothing to join is flagged', () => {
   const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 7, pickedTileIds: ['core-game-35'] })
   assert.equal(e.warnings.length, 2)
+})
+
+// --- assembled maps: the board rules hold on the hex grid ---------------------
+check('hex turns: six sixths is a full turn', () => {
+  for (const c of [[0, 0], [1, 0], [2, -1], [-3, 2]]) assert.deepEqual(rotateCell(c, 6), c)
+  assert.deepEqual(rotateCell([1, 0], 1), [0, 1]) // east turns to south-east
+  assert.equal(outlinePath([[0, 0]]).split('M').length - 1, 6)
+  assert.equal(outlinePath([[0, 0], [1, 0]]).split('M').length - 1, 10)
+})
+check('every core face has geometry, and split faces partition their cells', () => {
+  for (const t of TILES.filter((x) => x.expansion === 'core-game')) {
+    const g = TILE_GEOMETRY[t.id]
+    assert.ok(g, t.id)
+    if (!g.pieces) continue
+    assert.equal(g.pieces.length, SPLIT_PIECES[t.id].length, t.id)
+    const all = g.pieces.flat().map((c) => c.join()).sort()
+    assert.deepEqual(all, g.cells.map((c) => c.join()).sort(), t.id)
+  }
+  // both faces of a piece have the same number of hexes
+  const cat = pieceCatalogue(TILES)
+  const byPhys = new Map()
+  for (const p of cat) {
+    if (!byPhys.has(p.physical)) byPhys.set(p.physical, [])
+    byPhys.get(p.physical).push(p.cells.length)
+  }
+  for (const [phys, sizes] of byPhys) assert.ok(sizes.every((n) => n === sizes[0]), phys)
+  assert.equal(cat.filter((p) => p.kind === 'maglev').length, 4)
+})
+
+const OPEN = new Set(['room', 'maglev', 'floor', 'strip'])
+function checkMap(map, rowsCount, tag) {
+  const at = new Map()
+  for (const [i, p] of map.placements.entries()) {
+    for (const c of p.cells) {
+      const k = cellKey(...c)
+      assert.ok(!at.has(k), `${tag}: ${p.id} overlaps at ${k}`)
+      at.set(k, i)
+    }
+  }
+  // one face per physical piece
+  const phys = map.placements.map((p) => p.physical)
+  assert.equal(new Set(phys).size, phys.length, `${tag}: a piece is used twice`)
+  // corridor exits meet open floor; a corridor is entered only by its exits
+  const exitSides = new Map()
+  for (const [i, p] of map.placements.entries()) {
+    for (const [q, r, e] of p.exits) {
+      const c = rotateCell([q, r], p.rot).map((v, j) => v + p.at[j])
+      const side = (e + p.rot) % 6
+      const n = c.map((v, j) => v + HEX_DIRS[side][j])
+      const o = at.get(cellKey(...n))
+      assert.ok(o != null && OPEN.has(map.placements[o].kind), `${tag}: ${p.id} exit opens onto nothing`)
+      exitSides.set(`${cellKey(...c)}:${side}`, true)
+      exitSides.set(`${cellKey(...n)}:${(side + 3) % 6}`, true)
+    }
+  }
+  // everything open is connected
+  const kindAt = (k) => map.placements[at.get(k)].kind
+  const opens = [...at.keys()].filter((k) => kindAt(k) !== 'obstruction')
+  const seen = new Set([opens[0]])
+  const queue = [opens[0]]
+  while (queue.length) {
+    const k = queue.pop()
+    const [q, r] = k.split(',').map(Number)
+    HEX_DIRS.forEach((d, side) => {
+      const nk = cellKey(q + d[0], r + d[1])
+      if (!at.has(nk) || seen.has(nk) || kindAt(nk) === 'obstruction') return
+      const same = at.get(nk) === at.get(k)
+      const a = kindAt(k)
+      const b = kindAt(nk)
+      const pass = same || exitSides.has(`${k}:${side}`) || (a !== 'corridor' && b !== 'corridor')
+      if (pass) { seen.add(nk); queue.push(nk) }
+    })
+  }
+  assert.equal(seen.size, opens.length, `${tag}: part of the map is cut off`)
+  // the explorers' chamber, the markers and the portals
+  assert.equal(map.placements[map.start].kind, 'maglev', `${tag}: start`)
+  const nums = map.markers.map((m) => m.n)
+  assert.deepEqual(nums, nums.map((_, i) => i + 1), `${tag}: markers numbered 1..n`)
+  assert.ok(nums.length >= 1 && nums.length <= rowsCount, `${tag}: marker count`)
+  for (const m of map.markers) assert.equal(kindAt(cellKey(...m.cell)), 'room', `${tag}: marker off a room`)
+  for (const c of map.portals) {
+    assert.ok(!at.has(cellKey(...c)), `${tag}: portal on a piece`)
+    assert.ok(HEX_DIRS.some((d) => { const k = cellKey(c[0] + d[0], c[1] + d[1]); return at.has(k) && kindAt(k) === 'room' }),
+      `${tag}: portal not beside a room`)
+  }
+}
+check('assembled maps keep the board rules', () => {
+  let corridors = 0
+  for (const rooms of [2, 5, 6]) {
+    for (let seed = 1; seed <= 60; seed++) {
+      const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed, rooms, owned: seed % 2 === 0 })
+      checkMap(e.map, Object.keys(e.hostilesByStage).length, `rooms ${rooms} seed ${seed}`)
+      assert.equal(e.map.placements.filter((p) => p.kind === 'room').length, rooms)
+      corridors += e.map.placements.filter((p) => p.kind === 'corridor').length
+    }
+  }
+  assert.ok(corridors > 60, 'maglev corridors link rooms in many maps')
+})
+check('a hand-picked map keeps the board rules too', () => {
+  const picked = ['core-game-07', 'core-game-03', 'core-game-26', 'core-game-33', 'core-game-37', 'core-game-44']
+  const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 3, pickedTileIds: picked })
+  checkMap(e.map, Object.keys(e.hostilesByStage).length, 'picked')
 })
 
 console.log(`mapgen: ${passed} checks passed`)

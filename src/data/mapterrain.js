@@ -10,6 +10,14 @@
 //                exits, and each exit has to meet open floor
 //   walls        floor with some pink wall segments; open everywhere else
 //   floor        the default for any face not listed here
+//
+// exitEdges place a corridor's exits on the hex grid of src/data/mapgeom.js:
+// [q, r, edge] is the cell and the side the corridor opens through. Read from
+// the art: the open end of the walled band. Every other outer side is a wall.
+
+// Hex sides, pointy-top, clockwise from the lower right. Same order as
+// HEX_DIRS in src/engine/mapassemble.js.
+const SE = 0, SW = 1, W = 2, NW = 3, NE = 4, E = 5
 
 export const TERRAIN = {
   // Pink outline all round
@@ -41,14 +49,14 @@ export const TERRAIN = {
   'outbreak-fanmade-06': { role: 'obstruction' },
 
   // Maglev corridors: walled sides, open ends
-  'core-game-16': { role: 'corridor', exits: 2, description: 'Maglev corridor, three hexes straight: pink walls along both sides, open at both ends' },
-  'core-game-26': { role: 'corridor', exits: 2, description: 'Maglev corridor, three hexes straight: pink walls along both sides, open at both ends' },
-  'core-game-28': { role: 'corridor', exits: 2, description: 'Maglev corridor, straight with a purple glow: pink walls along both sides, open at both ends' },
-  'core-game-33': { role: 'corridor', exits: 3, description: 'Maglev corridor, Y junction: pink walls along every side, open at its three ends' },
-  'core-game-34': { role: 'corridor', exits: 2, description: 'Maglev corridor, chevron bend: pink walls along both sides, open at both ends' },
-  'core-game-35': { role: 'corridor', exits: 2, description: 'Maglev corridor, S-bend: pink walls along both sides, open at both ends' },
-  'core-game-36': { role: 'corridor', exits: 2, description: 'Maglev corridor, bent: pink walls along both sides, open at both ends' },
-  'core-game-40': { role: 'corridor', exits: 2, description: 'Corridor hex, a bend with pink walls along both sides, open at both ends' },
+  'core-game-16': { role: 'corridor', exits: 2, exitEdges: [[0, 0, W], [2, 0, E]], description: 'Maglev corridor, three hexes straight: pink walls along both sides, open at both ends' },
+  'core-game-26': { role: 'corridor', exits: 2, exitEdges: [[0, 0, W], [2, 0, E]], description: 'Maglev corridor, three hexes straight: pink walls along both sides, open at both ends' },
+  'core-game-28': { role: 'corridor', exits: 2, exitEdges: [[0, 0, W], [1, 0, E]], description: 'Maglev corridor, straight with a purple glow: pink walls along both sides, open at both ends' },
+  'core-game-33': { role: 'corridor', exits: 3, exitEdges: [[0, 0, NE], [-1, 1, W], [-1, 2, SE]], description: 'Maglev corridor, Y junction: pink walls along every side, open at its three ends' },
+  'core-game-34': { role: 'corridor', exits: 2, exitEdges: [[0, 0, NE], [-1, 2, SW]], description: 'Maglev corridor, chevron bend: pink walls along both sides, open at both ends' },
+  'core-game-35': { role: 'corridor', exits: 2, exitEdges: [[-1, 1, W], [0, 0, E]], description: 'Maglev corridor, S-bend: pink walls along both sides, open at both ends' },
+  'core-game-36': { role: 'corridor', exits: 2, exitEdges: [[0, 0, NW], [0, 1, E]], description: 'Maglev corridor, bent: pink walls along both sides, open at both ends' },
+  'core-game-40': { role: 'corridor', exits: 2, exitEdges: [[0, 0, E], [0, 0, SW]], description: 'Corridor hex, a bend with pink walls along both sides, open at both ends' },
 
   // Floor with some pink wall segments
   'core-game-13': { role: 'walls', description: 'Short diagonal maglev gantry with pink-edged rails and end blocks; the floor around it stays open' },
@@ -77,6 +85,7 @@ export function withTerrain(tile) {
     ...tile,
     role: t.role,
     exits: t.exits || 0,
+    exitEdges: t.exitEdges || [],
     description: t.description || tile.description,
   }
 }
