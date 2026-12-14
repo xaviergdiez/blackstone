@@ -28,7 +28,10 @@ ORDER = list(EXPANSION_LABELS)
 
 def webp(src, dst, max_w, quality=80):
     dst.parent.mkdir(parents=True, exist_ok=True)
-    im = Image.open(src).convert("RGB")
+    im = Image.open(src)
+    # recut tiles (scripts/recut_tiles.py) are cut to shape on a transparent
+    # background: keep the alpha so a rebuild doesn't bring the corners back
+    im = im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB")
     if im.width > max_w:
         im = im.resize((max_w, round(im.height * max_w / im.width)), Image.LANCZOS)
     im.save(dst, "WEBP", quality=quality)
