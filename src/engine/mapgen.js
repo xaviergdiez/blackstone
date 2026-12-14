@@ -170,6 +170,82 @@ export function capOwned(text) {
   return out.join(' and ')
 }
 
+// One hostile in a group string: "4 Chaos Beastmen" -> { count: 4, name }
+function parseGroup(text) {
+  return text.split(/\s+and\s+|&/).map((p) => p.trim()).filter(Boolean).map((p) => {
+    const m = p.match(/^(\d+)\s+(.*)$/)
+    const name = m ? m[2] : p
+    return { count: m ? parseInt(m[1], 10) : 1, name, type: singular(name) }
+  })
+}
+
+const SINGULAR_FORMS = [['Guardsmen', 'Guardsman'], ['Beastmen', 'Beastman'], ['Marines', 'Marine'],
+  ['Cultists', 'Cultist'], ['Psykers', 'Psyker'], ['Drones', 'Drone'], ['Ghuls', 'Ghul'], ['Ogryns', 'Ogryn']]
+function countName(n, name) {
+  if (n !== 1) return `${n} ${name}`
+  let one = name
+  for (const [many, single] of SINGULAR_FORMS) one = one.replace(new RegExp(`${many}$`), single)
+  return `1 ${one}`
+}
+
+// The miniatures you own are one pool for the whole map: the groups at all
+// the markers together never ask for more of a hostile than you have. A
+// hostile that runs short is shared out across the markers in proportion to
+// what each asked for, at least one each while they last (marker 1 first).
+// A marker can end up with no hostiles at all; it is still a discovery marker.
+export function shareOwned(rows) {
+  const keys = Object.keys(rows).sort()
+  const parsed = Object.fromEntries(keys.map((k) => [k, rows[k].map(parseGroup)]))
+  const byType = new Map()
+  for (const k of keys) {
+    for (const group of parsed[k]) {
+      for (const part of group) {
+        if (!byType.has(part.type)) byType.set(part.type, [])
+        byType.get(part.type).push(part)
+      }
+    }
+  }
+  for (const [type, list] of byType) {
+    const cap = OWNED[type]
+    if (cap == null) continue
+    const total = list.reduce((n, p) => n + p.count, 0)
+    if (total <= cap) continue
+    if (cap <= list.length) {
+      list.forEach((p, i) => { p.count = i < cap ? 1 : 0 })
+      continue
+    }
+    // one each, then the rest by largest remainder
+    const extra = cap - list.length
+    const want = list.map((p) => p.count - 1)
+    const wantSum = want.reduce((n, w) => n + w, 0)
+    const shares = want.map((w) => (w * extra) / wantSum)
+    const got = shares.map(Math.floor)
+    let left = extra - got.reduce((n, g) => n + g, 0)
+    const order = shares.map((sh, i) => ({ i, f: sh - Math.floor(sh) })).sort((a, b) => b.f - a.f || a.i - b.i)
+    for (const { i } of order) {
+      if (left <= 0) break
+      if (got[i] < want[i]) { got[i]++; left-- }
+    }
+    list.forEach((p, i) => { p.count = 1 + got[i] })
+  }
+  const out = {}
+  for (const k of keys) {
+    out[k] = parsed[k]
+      .map((group) => group.filter((p) => p.count > 0).map((p) => countName(p.count, p.name)).join(' and '))
+      .filter(Boolean)
+  }
+  return out
+}
+
+// How many of each hostile the rows ask for, all markers together
+export function hostileTotals(rows) {
+  const totals = {}
+  for (const groups of Object.values(rows)) {
+    for (const g of groups) for (const p of parseGroup(g)) totals[p.type] = (totals[p.type] || 0) + p.count
+  }
+  return totals
+}
+
 export function hostileRows(card) {
   const rows = {}
   for (const entry of card.hostiles || []) {
@@ -252,6 +328,15 @@ export function buildEncounter(tiles, cards, options = {}) {
   const map = assembleFrom(picked || tilePool, rng, {
     rooms, maxMarkers: Object.keys(rows).length, picked: !!picked,
   })
+  if (map) {
+    // the markers carry the card's own row numbers (some cards skip row 3),
+    // and only the rows with a marker on this map are deployed
+    const keys = Object.keys(rows).sort()
+    map.markers = map.markers.map((m) => ({ ...m, n: Number(keys[m.n - 1]) }))
+    const onMap = new Set(map.markers.map((m) => String(m.n)))
+    for (const k of keys) if (!onMap.has(k)) delete rows[k]
+  }
+  const deployed = owned ? shareOwned(rows) : rows
   let chosen
   if (map) {
     // the faces the map uses, in placement order, for the piece list
@@ -269,7 +354,7 @@ export function buildEncounter(tiles, cards, options = {}) {
     basedOn: { id: base.id, expansion: base.expansion, title: base.title },
     markerHighlight: marker,
     ownedOnly: owned,
-    hostilesByStage: rows,
+    hostilesByStage: deployed,
     complication: { name: compName, text: compText },
     setup: map ? mapSetupText(map) : setupText(chosen),
     warnings: map ? [] : layoutWarnings(chosen),

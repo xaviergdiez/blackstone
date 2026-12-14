@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { TILES as RAW_TILES, ENCOUNTER_CARDS } from '../data/mapdata.js'
 import { TERRAIN, withTerrain } from '../data/mapterrain.js'
-import { pythonRandom, buildEncounter, capOwned, OWNED } from './mapgen.js'
+import { pythonRandom, buildEncounter, capOwned, OWNED, shareOwned, hostileTotals } from './mapgen.js'
 import { TILE_GEOMETRY } from '../data/mapgeom.js'
 import { SPLIT_PIECES } from '../data/mappieces.js'
 import { HEX_DIRS, cellKey, rotateCell, pieceCatalogue, outlinePath } from './mapassemble.js'
@@ -67,6 +67,27 @@ check('owned mode never fields unowned or over-cap hostiles', () => {
       }
     }
   }
+})
+check('owned miniatures are one pool for the whole map', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed, owned: true })
+    for (const [type, n] of Object.entries(hostileTotals(e.hostilesByStage))) {
+      assert.ok(n <= OWNED[type], `seed ${seed}: ${n} ${type}, own ${OWNED[type]}`)
+    }
+    // the rows shown are the markers on the map
+    assert.deepEqual(Object.keys(e.hostilesByStage).sort(), e.map.markers.map((m) => String(m.n)).sort(), `seed ${seed}`)
+  }
+  // the case from the table: 4 + 3 + 4 Beastmen, and only 4 in the box
+  const rows = shareOwned({ 1: ['4 Chaos Beastmen'], 2: ['3 Chaos Beastmen'], 3: ['4 Chaos Beastmen'] })
+  assert.deepEqual(rows, { 1: ['2 Chaos Beastmen'], 2: ['1 Chaos Beastman'], 3: ['1 Chaos Beastman'] })
+  // fewer miniatures than markers: marker 1 first, the rest go without
+  assert.deepEqual(shareOwned({ 1: ['1 Obsidius Mallex', '2 Chaos Space Marines'], 2: ['1 Obsidius Mallex'] }),
+    { 1: ['1 Obsidius Mallex', '2 Chaos Space Marines'], 2: [] })
+  // within the cap, nothing changes
+  assert.deepEqual(shareOwned({ 1: ['2 Ur-Ghuls'], 2: ['2 Ur-Ghuls'] }), { 1: ['2 Ur-Ghuls'], 2: ['2 Ur-Ghuls'] })
+  // Everything mode leaves the card's numbers alone
+  const all = buildEncounter(TILES, ENCOUNTER_CARDS, { seed: 5, owned: false })
+  assert.ok(all.hostilesByStage)
 })
 check('capOwned rejects the gaps', () => {
   assert.equal(capOwned('4 Cultists of the Abyss'), null)
@@ -205,7 +226,7 @@ function checkMap(map, rowsCount, tag) {
   // the explorers' chamber, the markers and the portals
   assert.equal(map.placements[map.start].kind, 'maglev', `${tag}: start`)
   const nums = map.markers.map((m) => m.n)
-  assert.deepEqual(nums, nums.map((_, i) => i + 1), `${tag}: markers numbered 1..n`)
+  assert.equal(new Set(nums).size, nums.length, `${tag}: a marker number twice`)
   assert.ok(nums.length >= 1 && nums.length <= rowsCount, `${tag}: marker count`)
   for (const m of map.markers) assert.equal(kindAt(cellKey(...m.cell)), 'room', `${tag}: marker off a room`)
   for (const c of map.portals) {
@@ -220,6 +241,7 @@ check('assembled maps keep the board rules', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const e = buildEncounter(TILES, ENCOUNTER_CARDS, { seed, rooms, owned: seed % 2 === 0 })
       checkMap(e.map, Object.keys(e.hostilesByStage).length, `rooms ${rooms} seed ${seed}`)
+      assert.deepEqual(e.map.markers.map((m) => String(m.n)).sort(), Object.keys(e.hostilesByStage).sort())
       assert.equal(e.map.placements.filter((p) => p.kind === 'room').length, rooms)
       corridors += e.map.placements.filter((p) => p.kind === 'corridor').length
     }

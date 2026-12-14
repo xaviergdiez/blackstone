@@ -288,14 +288,14 @@ function EncounterCard({ enc }) {
           return (
             <div key={stage} className={`map-stage-row${hl ? ' on' : ''}`}>
               <span className="map-triangle" aria-label={`Stage ${stage}`}>{stage}</span>
-              <span>{groups.join('; ')}</span>
+              <span>{groups.length ? groups.join('; ') : <i className="muted">No hostiles left for this marker: you own none to spare.</i>}</span>
             </div>
           )
         })}
         <p className="rule-line"><b>{enc.complication.name}:</b> {enc.complication.text}</p>
         <p className="note">
           Based on {enc.basedOn.title} ({label(enc.basedOn.expansion)}).
-          {enc.ownedOnly ? ' Hostiles capped to owned miniatures.' : ''}
+          {enc.ownedOnly ? ' Owned miniatures only: all the markers together never use more than you have.' : ''}
         </p>
         {based?.image && (
           <figure className="map-ref-card">
