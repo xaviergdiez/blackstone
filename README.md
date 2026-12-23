@@ -16,16 +16,7 @@ npm test         # self-checks (src/**/*.check.mjs)
 npm run build    # static build in dist/blackstone/
 ```
 
-Live at **mythwired.com/blackstone/**. The build uses an absolute `/blackstone/` base and
-`vercel.json` redirects the domain root there. If another site later takes over the
-root of mythwired.com, add this to that site's `vercel.json` and leave this project as is:
-
-```json
-{ "rewrites": [
-  { "source": "/blackstone", "destination": "https://<this-project>.vercel.app/blackstone/" },
-  { "source": "/blackstone/:path*", "destination": "https://<this-project>.vercel.app/blackstone/:path*" }
-] }
-```
+Live at **mythwired.com/blackstone/**. The build uses an absolute `/blackstone/` base.
 
 For a build that runs from any folder (e.g. a standalone preview), use `BASE=./ npm run build`.
 
@@ -82,3 +73,31 @@ Things worth knowing before changing data:
 
 Warhammer Quest: Blackstone Fortress and all associated names are trademarks of Games
 Workshop. This is a fan tool, not affiliated with or endorsed by Games Workshop.
+
+## The Mythwired front page
+
+This project owns the domain, so it also serves its root: `home/` (the page, built into
+`dist/`), `api/` (sign-in and the list of characters) and `lib/` (what they share).
+
+- **Add or change a game:** `lib/systems.js`.
+- **Work on the page:** `npm run dev:home`. The API needs `vercel dev`.
+
+### One sign-in for every app
+
+Everyone signs in at `www.mythwired.com`. That sets one signed cookie on `.mythwired.com`,
+which each app checks for itself with `lib/mythwired.js` (the same file in every repo).
+Characters stay in the app that made them; the front page asks each app for its own list.
+
+To switch it on, in this order:
+
+1. **Google Cloud Console**, Credentials, your OAuth client: add the redirect URI
+   `https://www.mythwired.com/api/auth/callback`.
+2. **Vercel, this project**, Environment Variables: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+   (the same as the Rogue Trader project's) and `MYTHWIRED_SECRET`, made with
+   `openssl rand -base64 32`. Redeploy. Sign in on the front page to check it.
+3. **Vercel, Domains:** `shadowrun.mythwired.com` on the Shadowrun project and
+   `dnd.mythwired.com` on the D&D one. The front page starts linking to them by itself.
+4. **The same `MYTHWIRED_SECRET`** on the Rogue Trader, Shadowrun and D&D projects. Redeploy each.
+
+Until an app has the secret it signs people in as it always did. `OWNER_EMAIL` still decides
+who may use each app. Changing the secret signs everyone out.

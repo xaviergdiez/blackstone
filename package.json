@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:home": "vite --config vite.home.config.js",
+    "build": "vite build && vite build --config vite.home.config.js",
     "preview": "vite preview",
     "test": "node scripts/run-checks.mjs"
   },

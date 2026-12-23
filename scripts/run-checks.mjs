@@ -1,4 +1,4 @@
-// Runs every *.check.mjs under src/ as a plain Node script.
+// Runs every *.check.mjs under src/ and lib/ as a plain Node script.
 import { readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -13,6 +13,7 @@ const walk = (dir) => {
   }
 }
 walk(join(root, 'src'))
+walk(join(root, 'lib'))
 
 let failed = 0
 for (const file of found) {
